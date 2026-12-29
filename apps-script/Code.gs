@@ -26,6 +26,7 @@ function getData() {
   if (!list) throw new Error('Add a tab named "' + LIST_TAB + '"');
   const students = [];
   const skipped = [];
+  const checks = [];
   const seen = {};
   list.getDataRange().getValues().slice(1).forEach(function (row, i) {
     const label = String(row[0]).trim();
@@ -38,15 +39,15 @@ function getData() {
     seen[m[1]] = true;
     try {
       const ss = SpreadsheetApp.openById(m[1]);
-      readSpreadsheet(ss, label || ss.getName(), students, skipped);
+      readSpreadsheet(ss, label || ss.getName(), students, skipped, checks);
     } catch (e) {
       skipped.push(name + ' (' + e.message + ')');
     }
   });
-  return { students: students, skipped: skipped };
+  return { students: students, skipped: skipped, checks: checks };
 }
 
-function readSpreadsheet(ss, fileName, students, skipped) {
+function readSpreadsheet(ss, fileName, students, skipped, checks) {
   const tz = ss.getSpreadsheetTimeZone();
   const found = findMainTab(ss, tz);
   if (!found) {
@@ -70,9 +71,30 @@ function readSpreadsheet(ss, fileName, students, skipped) {
     else if (key.indexOf('active') === 0) col.status = i;
   });
 
-  values.slice(headerRow + 1).forEach(function (row) {
+  // Counts that explain any difference between the sheet and the dashboard.
+  const check = {
+    batch: fileName, tab: found.title, otherTabs: found.others, dateColumns: dateCols.length,
+    // Headers that look like dates but are not in the 27-Dec-2026 form.
+    unreadDates: values[headerRow].filter(function (h) {
+      return !toIsoDate(h, tz) && /^\s*\d{1,2}\s*[-\/. ]\s*(\d{1,2}|[A-Za-z]{3,})/.test(String(h));
+    }).map(String),
+    rows: 0, read: 0, active: 0, inactive: 0, otherStatus: 0, noNameRows: []
+  };
+  checks.push(check);
+
+  values.slice(headerRow + 1).forEach(function (row, r) {
     const name = String(row[col.name]).trim();
-    if (!name) return;
+    const hasDetails = [col.email, col.contact].some(function (i) {
+      return i !== undefined && String(row[i]).trim() !== '';
+    });
+    if (!name && !hasDetails) return;
+    check.rows++;
+    if (!name) { check.noNameRows.push(headerRow + r + 2); return; }
+    check.read++;
+    const status = col.status === undefined ? '' : String(row[col.status]).trim().toLowerCase();
+    if (status === 'active') check.active++;
+    else if (status === 'inactive') check.inactive++;
+    else check.otherStatus++;
 
     const marks = {};
     dateCols.forEach(function (d) {
@@ -100,11 +122,15 @@ function findMainTab(ss, tz) {
     const values = sheet.getDataRange().getValues();
     const headerRow = findHeaderRow(values);
     if (headerRow !== -1 && values[headerRow].some(function (h) { return toIsoDate(h, tz); })) {
-      usable.push({ name: sheet.getName().trim().toLowerCase(), values: values, headerRow: headerRow });
+      usable.push({ title: sheet.getName(), name: sheet.getName().trim().toLowerCase(), values: values, headerRow: headerRow });
     }
   });
   const named = usable.filter(function (t) { return t.name === MAIN_TAB.toLowerCase(); });
-  return named[0] || (usable.length === 1 ? usable[0] : null);
+  const main = named[0] || (usable.length === 1 ? usable[0] : null);
+  if (main) {
+    main.others = usable.filter(function (t) { return t !== main; }).map(function (t) { return t.title; });
+  }
+  return main;
 }
 
 function findHeaderRow(values) {

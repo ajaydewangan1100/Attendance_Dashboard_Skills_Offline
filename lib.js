@@ -71,6 +71,7 @@ function createSource(env, fetchImpl = fetch, now = Date.now, wait = (ms) => new
       sample: Boolean(data.sample),
       showContacts,
       skipped: data.skipped || [],
+      checks: data.checks || null,
       fetchedAt: new Date(now()).toISOString(),
       students: data.students.map((s, id) => ({
         id,

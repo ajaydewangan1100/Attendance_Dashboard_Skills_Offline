@@ -13,8 +13,9 @@ function read(tabs) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../apps-script/Code.gs'), 'utf8'), context);
   const students = [];
   const skipped = [];
-  context.readSpreadsheet({ getSpreadsheetTimeZone: () => 'UTC', getSheets: () => tabs }, 'B5', students, skipped);
-  return JSON.parse(JSON.stringify({ students, skipped }));
+  const checks = [];
+  context.readSpreadsheet({ getSpreadsheetTimeZone: () => 'UTC', getSheets: () => tabs }, 'B5', students, skipped, checks);
+  return JSON.parse(JSON.stringify({ students, skipped, checks }));
 }
 
 const main = [head, ['A', '', '', 'Indore', 'Active', true, '']];
@@ -34,4 +35,19 @@ test('skips a file when the main tab is unclear', () => {
   const result = read([tab('One', main), tab('Two', rough)]);
   assert.strictEqual(result.students.length, 0);
   assert.match(result.skipped[0], /no tab named/);
+});
+
+test('reports where rows went', () => {
+  const rows = [
+    [...head, '20/12/2026'],
+    ['A', 'a@x.com', '', 'Indore', 'Active', true, true],
+    ['', 'b@x.com', '', 'Indore', 'Active', true, true],
+    ['C', '', '', 'Indore', '', false, false],
+    ['', '', '', '', '', false, false],
+  ];
+  const [check] = read([tab('Attendance', rows), tab('Pune', main)]).checks;
+  assert.deepStrictEqual([check.rows, check.read, check.active, check.otherStatus], [3, 2, 1, 1]);
+  assert.deepStrictEqual(check.noNameRows, [3]);
+  assert.deepStrictEqual(check.unreadDates, ['20/12/2026']);
+  assert.deepStrictEqual(check.otherTabs, ['Pune']);
 });

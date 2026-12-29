@@ -36,6 +36,11 @@ Render says free instances are not meant for production use.
 Centre-wise attendance for each batch's last 4 weeks that had classes. A week's heading shows only the days
 a class was held. Percentage = ticks / (learners x class days). Follows the Batch, Centre, Status and To filters.
 
+## Student count looks wrong?
+
+1. Set Status to All.
+2. Open the Data check tab and compare "Rows in sheet" with the sheet.
+
 ## Updates
 
 The page refreshes every 60 seconds and the server keeps sheet data for `CACHE_SECONDS` (60),

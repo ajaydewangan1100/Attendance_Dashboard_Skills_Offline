@@ -95,7 +95,7 @@
 </main>
 
 <script>
-var TABS = ['Weekly', 'Monthly', 'Batch', 'Centre', 'Student', 'Follow-up', '4-Week Report'];
+var TABS = ['Weekly', 'Monthly', 'Batch', 'Centre', 'Student', 'Follow-up', 'Data check', '4-Week Report'];
 var REPORT = '4-Week Report', reports = [];
 var tab = 'Weekly', data = null, held = {}, view = {head: [], rows: []}, sortCol = null, sortDir = 1;
 var $ = function (id) { return document.getElementById(id); };
@@ -196,7 +196,15 @@ function count(o) { return Object.keys(o).length; }
 
 function build(list) {
   var head, rows;
-  if (tab === 'Student' || tab === 'Follow-up') {
+  if (tab === 'Data check') {
+    head = ['Batch', 'Tab read', 'Rows in sheet', 'Read', 'Active', 'Inactive', 'Status blank or other',
+            'Rows without a name', 'Date columns', 'Date headers not read', 'Other attendance tabs (ignored)'];
+    rows = (data.checks || []).map(function (c) {
+      return [c.batch, c.tab, c.rows, c.read, c.active, c.inactive, c.otherStatus,
+              c.noNameRows.length ? 'Row ' + c.noNameRows.join(', ') : 'None', c.dateColumns,
+              c.unreadDates.join(', ') || 'None', c.otherTabs.join(', ') || 'None'];
+    });
+  } else if (tab === 'Student' || tab === 'Follow-up') {
     var contacts = data.showContacts;
     var groups = group(list, function (r) {
       return [r.s.id, r.s.batch, r.s.centre, r.s.name]
@@ -228,7 +236,7 @@ function build(list) {
     });
   }
   var byDate = tab === 'Weekly' || tab === 'Monthly';
-  var col = sortCol === null ? (byDate ? 0 : head.length - 1) : sortCol;
+  var col = sortCol === null ? (byDate || tab === 'Data check' ? 0 : head.length - 1) : sortCol;
   var dir = sortCol === null ? (byDate ? -1 : 1) : sortDir;
   rows.sort(function (a, b) { return compare(a[col], b[col]) * dir; });
   return {head: head, rows: rows, col: col, dir: dir};
@@ -339,13 +347,13 @@ function render() {
   var cards = [['Students', all ? count(all.students) : 0], ['Classes held', all ? count(all.classes) : 0],
                ['Attendance', all ? pct(all) + '%' : '-']];
   $('cards').innerHTML = cards.map(function (c) { return '<div class="card">' + c[0] + '<b>' + c[1] + '</b></div>'; }).join('');
-  var last = view.head.length - 1;
+  if (tab === 'Data check' && !data.checks) $('msg').textContent = 'No check data yet. Deploy the latest Code.gs as a new version.';
   $('table').innerHTML = '<tr>' + view.head.map(function (h, i) { var arrow = i === view.col ? (view.dir === 1 ? '\u25B2' : '\u25BC') : '\u2195';
     return '<th data-c="' + i + '" title="Click to sort">' + h + ' <span class="arrow' + (i === view.col ? ' on' : '') + '">' + arrow + '</span></th>'; }).join('') + '</tr>' +
     (view.rows.length ? view.rows.map(function (r) {
       return '<tr>' + r.map(function (v, i) {
         if (view.head[i] === 'Status') return '<td><span class="badge ' + esc(v) + '">' + esc(v) + '</span></td>';
-        if (i !== last) return '<td>' + esc(v) + '</td>';
+        if (view.head[i] !== 'Attendance %') return '<td>' + esc(v) + '</td>';
         var color = v >= 75 ? '#198754' : v >= 60 ? '#d39e00' : '#c0392b';
         return '<td><span class="meter"><i style="width:' + v + '%;background:' + color + '"></i></span>' + v + '%</td>';
       }).join('') + '</tr>';
