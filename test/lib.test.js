@@ -1,0 +1,36 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const { createSource } = require('../lib');
+
+const payload = { students: [{ batch: 'B', name: 'A', email: 'a@x.com', contact: '1', centre: 'C', active: true, marks: {} }], skipped: [] };
+const env = { APPS_SCRIPT_URL: 'https://example.com/exec', API_KEY: 'k' };
+const ok = async () => ({ json: async () => payload });
+
+test('hides contacts unless enabled', async () => {
+  const hidden = await createSource(env, ok)();
+  assert.ok(!('email' in hidden.students[0]) && !('contact' in hidden.students[0]));
+  const shown = await createSource({ ...env, SHOW_CONTACTS: 'true' }, ok)();
+  assert.strictEqual(shown.students[0].email, 'a@x.com');
+});
+
+test('shares one read between viewers', async () => {
+  let calls = 0;
+  const get = createSource(env, async () => { calls++; return ok(); });
+  await Promise.all([get(), get(), get()]);
+  assert.strictEqual(calls, 1);
+});
+
+test('keeps old data when a later read fails', async () => {
+  let time = 0;
+  let fail = false;
+  const get = createSource(env, async () => { if (fail) throw new Error('down'); return ok(); }, () => time);
+  await get();
+  fail = true;
+  time = 120000;
+  assert.strictEqual((await get()).stale, true);
+});
+
+test('reports an Apps Script error', async () => {
+  const get = createSource(env, async () => ({ json: async () => ({ error: 'Wrong or missing API key' }) }));
+  await assert.rejects(get(), /API key/);
+});

@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Attendance Dashboard</title>
+<style>
+  body{font-family:Arial,sans-serif;margin:0;padding:16px;background:#f6f7f9;color:#1f2933}
+  h1{font-size:20px;margin:0 0 12px}
+  .bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;align-items:end}
+  label{font-size:12px;display:flex;flex-direction:column;gap:3px}
+  select,input,button{padding:7px;border:1px solid #cbd2d9;border-radius:6px;background:#fff;font-size:13px}
+  button{cursor:pointer}
+  button.on{background:#f59e0b;border-color:#f59e0b;font-weight:bold}
+  .cards{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+  .card{background:#fff;border-radius:8px;padding:10px 16px;min-width:120px}
+  .card b{display:block;font-size:22px}
+  .wrap{background:#fff;border-radius:8px;overflow:auto;max-height:65vh}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:8px 10px;border-bottom:1px solid #e4e7eb;text-align:left;white-space:nowrap}
+  th{position:sticky;top:0;background:#fde9c3;cursor:pointer}
+  .meter{display:inline-block;width:80px;height:8px;background:#e4e7eb;border-radius:4px;margin-right:6px}
+  .meter i{display:block;height:8px;border-radius:4px}
+  #asof{font-size:12px;color:#616e7c;margin-bottom:8px}
+  #msg{font-size:12px;color:#8a5300;margin-bottom:8px}
+</style>
+</head>
+<body>
+<h1>Attendance Dashboard</h1>
+<div class="bar">
+  <label>Batch<select id="batch"></select></label>
+  <label>Centre<select id="centre"></select></label>
+  <label>Status<select id="status"><option value="">All</option><option value="1" selected>Active</option><option value="0">Inactive</option></select></label>
+  <label>From<input type="date" id="from"></label>
+  <label>To<input type="date" id="to"></label>
+  <label>Search student<input id="q" placeholder="Name"></label>
+  <label>Follow up below %<input type="number" id="limit" value="60" min="0" max="100"></label>
+  <button id="refresh">Refresh</button>
+  <button id="csv">Download CSV</button>
+</div>
+<div class="bar" id="tabs"></div>
+<div id="msg">Loading...</div>
+<div id="asof"></div>
+<div class="cards" id="cards"></div>
+<div class="wrap"><table id="table"></table></div>
+
+<script>
+var TABS = ['Weekly', 'Monthly', 'Batch', 'Centre', 'Student', 'Follow-up'];
+var tab = 'Weekly', data = null, held = {}, view = {head: [], rows: []}, sortCol = null, sortDir = 1;
+var $ = function (id) { return document.getElementById(id); };
+
+function esc(v) {
+  return String(v).replace(/[&<>"]/g, function (c) {
+    return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c];
+  });
+}
+function key(s, d) { return JSON.stringify([s.batch, s.centre, d]); }
+
+var loading = false;
+function load() {
+  if (loading) return;
+  loading = true;
+  fetch('/api/data', {cache: 'no-store'})
+    .then(function (r) {
+      return r.json().then(function (d) {
+        if (!r.ok) throw new Error(d.error || 'Server error ' + r.status);
+        return d;
+      });
+    })
+    .then(start)
+    .catch(function (e) { $('msg').textContent = 'Could not update: ' + e.message; })
+    .then(function () { loading = false; });
+}
+
+function start(d) {
+  data = d;
+  held = {};
+  // A class counts as held if at least one student of that batch and centre is ticked.
+  data.students.forEach(function (s) {
+    for (var date in s.marks) if (s.marks[date]) held[key(s, date)] = true;
+  });
+  fill('batch', data.students.map(function (s) { return s.batch; }));
+  fill('centre', data.students.map(function (s) { return s.centre; }));
+  render();
+  $('asof').textContent = (data.sample ? 'SAMPLE DATA. ' : '') + 'Data as of ' +
+    new Date(data.fetchedAt).toLocaleString() + (data.stale ? ' (could not reach the sheets, showing older data)' : '');
+}
+
+function fill(id, values) {
+  var old = $(id).value;
+  var list = values.filter(function (v, i) { return values.indexOf(v) === i; }).sort();
+  $(id).innerHTML = '<option value="">All</option>' + list.map(function (v) {
+    return '<option value="' + esc(v) + '">' + esc(v) + '</option>';
+  }).join('');
+  if (list.indexOf(old) !== -1) $(id).value = old;
+}
+
+function weekOf(iso) {
+  var d = new Date(iso + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7);
+  return d.toISOString().slice(0, 10);
+}
+
+// One record per student per held class, after filters.
+function records() {
+  var q = $('q').value.trim().toLowerCase(), out = [];
+  data.students.forEach(function (s) {
+    if ($('batch').value && s.batch !== $('batch').value) return;
+    if ($('centre').value && s.centre !== $('centre').value) return;
+    if ($('status').value && String(s.active ? 1 : 0) !== $('status').value) return;
+    if (q && (s.name + ' ' + (s.email || '')).toLowerCase().indexOf(q) === -1) return;
+    for (var date in s.marks) {
+      if (!held[key(s, date)]) continue;
+      if ($('from').value && date < $('from').value) continue;
+      if ($('to').value && date > $('to').value) continue;
+      out.push({s: s, date: date, p: s.marks[date]});
+    }
+  });
+  return out;
+}
+
+function group(list, keyFn) {
+  var map = {};
+  list.forEach(function (r) {
+    var k = JSON.stringify(keyFn(r));
+    var g = map[k] || (map[k] = {key: keyFn(r), items: [], students: {}, classes: {}, present: 0});
+    g.items.push(r);
+    g.students[r.s.id] = true;
+    g.classes[key(r.s, r.date)] = true;
+    g.present += r.p;
+  });
+  return Object.keys(map).map(function (k) { return map[k]; });
+}
+
+function pct(g) { return Math.round(g.present / g.items.length * 1000) / 10; }
+function count(o) { return Object.keys(o).length; }
+
+function build(list) {
+  var head, rows;
+  if (tab === 'Student' || tab === 'Follow-up') {
+    var contacts = data.showContacts;
+    var groups = group(list, function (r) {
+      return [r.s.id, r.s.batch, r.s.centre, r.s.name]
+        .concat(contacts ? [r.s.email, r.s.contact] : [], [r.s.active ? 'Active' : 'Inactive']);
+    });
+    rows = groups.map(function (g) {
+      var recent = g.items.slice().sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+      var missed = 0;
+      while (missed < recent.length && !recent[missed].p) missed++;
+      return g.key.slice(1).concat([g.items.length, g.present, missed, pct(g)]);
+    });
+    head = ['Batch', 'Centre', 'Name'].concat(contacts ? ['Email', 'Contact'] : [],
+      ['Status', 'Classes', 'Attended', 'Missed in a row', 'Attendance %']);
+    if (tab === 'Follow-up') {
+      var limit = Number($('limit').value);
+      var last = head.length - 1;
+      rows = rows.filter(function (r) { return r[last] < limit || r[last - 1] >= 3; });
+    }
+  } else {
+    var by = {
+      Weekly: ['Week starting', function (r) { return [weekOf(r.date)]; }],
+      Monthly: ['Month', function (r) { return [r.date.slice(0, 7)]; }],
+      Batch: ['Batch', function (r) { return [r.s.batch]; }],
+      Centre: ['Centre', function (r) { return [r.s.centre]; }]
+    }[tab];
+    head = [by[0], 'Students', 'Classes held', 'Present', 'Absent', 'Attendance %'];
+    rows = group(list, by[1]).map(function (g) {
+      return [g.key[0], count(g.students), count(g.classes), g.present, g.items.length - g.present, pct(g)];
+    });
+  }
+  var byDate = tab === 'Weekly' || tab === 'Monthly';
+  var col = sortCol === null ? (byDate ? 0 : head.length - 1) : sortCol;
+  var dir = sortCol === null ? (byDate ? -1 : 1) : sortDir;
+  rows.sort(function (a, b) { return (a[col] > b[col] ? 1 : a[col] < b[col] ? -1 : 0) * dir; });
+  return {head: head, rows: rows};
+}
+
+function render() {
+  if (!data) return;
+  var list = records();
+  view = build(list);
+  var all = group(list, function () { return []; })[0];
+  var cards = [['Students', all ? count(all.students) : 0], ['Classes held', all ? count(all.classes) : 0],
+               ['Attendance', all ? pct(all) + '%' : '-']];
+  $('cards').innerHTML = cards.map(function (c) { return '<div class="card">' + c[0] + '<b>' + c[1] + '</b></div>'; }).join('');
+  $('msg').textContent = data.skipped.length ? 'Skipped (could not read, or no batch columns): ' + data.skipped.join(', ') : '';
+  $('tabs').innerHTML = TABS.map(function (t) { return '<button data-t="' + t + '" class="' + (t === tab ? 'on' : '') + '">' + t + '</button>'; }).join('');
+  var last = view.head.length - 1;
+  $('table').innerHTML = '<tr>' + view.head.map(function (h, i) { return '<th data-c="' + i + '">' + h + '</th>'; }).join('') + '</tr>' +
+    (view.rows.length ? view.rows.map(function (r) {
+      return '<tr>' + r.map(function (v, i) {
+        if (i !== last) return '<td>' + esc(v) + '</td>';
+        var color = v >= 75 ? '#3f9b63' : v >= 60 ? '#e0a100' : '#c94f4f';
+        return '<td><span class="meter"><i style="width:' + v + '%;background:' + color + '"></i></span>' + v + '%</td>';
+      }).join('') + '</tr>';
+    }).join('') : '<tr><td colspan="' + view.head.length + '">No records for these filters.</td></tr>');
+}
+
+function toCsv() {
+  return [view.head].concat(view.rows).map(function (r) {
+    return r.map(function (v) {
+      var s = String(v);
+      if (/^[=+\-@]/.test(s)) s = "'" + s; // stops spreadsheet formula injection
+      return '"' + s.replace(/"/g, '""') + '"';
+    }).join(',');
+  }).join('\n');
+}
+
+$('tabs').onclick = function (e) { var t = e.target.getAttribute('data-t'); if (t) { tab = t; sortCol = null; render(); } };
+$('table').onclick = function (e) {
+  var c = e.target.getAttribute('data-c');
+  if (c === null) return;
+  sortDir = sortCol === Number(c) ? -sortDir : 1;
+  sortCol = Number(c);
+  render();
+};
+['batch', 'centre', 'status', 'from', 'to', 'limit'].forEach(function (id) { $(id).onchange = render; });
+$('q').oninput = render;
+$('refresh').onclick = load;
+$('csv').onclick = function () {
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + toCsv()], {type: 'text/csv'}));
+  a.download = 'attendance-' + tab.toLowerCase() + '.csv';
+  a.click();
+};
+load();
+setInterval(function () { if (!document.hidden) load(); }, 60000);
+document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
+</script>
+</body>
+</html>
