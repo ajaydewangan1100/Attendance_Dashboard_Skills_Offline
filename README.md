@@ -31,6 +31,11 @@ To add a batch, add a row to `Batches`. No code change or redeploy.
 Free services sleep after 15 minutes without traffic and take about a minute to wake.
 Render says free instances are not meant for production use.
 
+## 4-Week Report
+
+Centre-wise attendance for each batch's last 4 weeks that had classes. A week's heading shows only the days
+a class was held. Percentage = ticks / (learners x class days). Follows the Batch, Centre, Status and To filters.
+
 ## Updates
 
 The page refreshes every 60 seconds and the server keeps sheet data for `CACHE_SECONDS` (60),
