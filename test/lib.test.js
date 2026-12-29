@@ -23,7 +23,7 @@ test('shares one read between viewers', async () => {
 test('keeps old data when a later read fails', async () => {
   let time = 0;
   let fail = false;
-  const get = createSource(env, async () => { if (fail) throw new Error('down'); return ok(); }, () => time);
+  const get = createSource(env, async () => { if (fail) throw new Error('down'); return ok(); }, () => time, async () => {});
   await get();
   fail = true;
   time = 120000;
@@ -38,4 +38,21 @@ test('reports an Apps Script error', async () => {
 test('describes a web page sent instead of data', async () => {
   const get = createSource(env, async () => ({ status: 200, text: async () => '<title>Sign in</title>' }));
   await assert.rejects(get(), /HTTP 200, page title "Sign in"/);
+});
+
+test('retries a network drop once', async () => {
+  let calls = 0;
+  const get = createSource(env, async () => {
+    if (++calls === 1) throw new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } });
+    return ok();
+  }, Date.now, async () => {});
+  assert.strictEqual((await get()).students.length, 1);
+  assert.strictEqual(calls, 2);
+});
+
+test('names the real reason behind "fetch failed"', async () => {
+  const get = createSource(env, async () => {
+    throw new TypeError('fetch failed', { cause: { code: 'ENOTFOUND' } });
+  }, Date.now, async () => {});
+  await assert.rejects(get(), /ENOTFOUND: This computer could not find Google/);
 });

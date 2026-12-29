@@ -24,7 +24,7 @@ const server = http.createServer(async (req, res) => {
     try {
       return send(req, res, 200, 'application/json', JSON.stringify(await getData()));
     } catch (err) {
-      return send(req, res, 502, 'application/json', JSON.stringify({ error: 'Cannot read the sheets. See the server log.' }));
+      return send(req, res, 502, 'application/json', JSON.stringify({ error: 'Cannot read the sheets right now. It will retry in a minute. See the server log for the reason.' }));
     }
   }
   return send(req, res, 404, 'text/plain', 'Not found');
