@@ -45,7 +45,8 @@ Never commit `.env` or sheet links to this repository.
 ## How attendance is counted
 
 - A class counts for a batch and centre only if at least one student there is ticked.
-- A cell without a checkbox is not counted for that student.
+- Every other cell, including a blank one, counts as absent, also for late joiners.
+- Only the tab named `Attendance` is read from each file (or the only attendance tab, if there is just one).
 
 ## Tests
 

@@ -1,7 +1,8 @@
 // Attendance dashboard: reads the batch sheets listed in the "Batches" tab.
 // Column A: batch name. Column B: link to that batch's Google Sheet. Row 1: headings.
 const LIST_TAB = 'Batches';
-const EXCLUDE_TABS = []; // tab names to ignore in every file, e.g. ['Template']
+// Only this tab is read from each file, so rough-work tabs are ignored.
+const MAIN_TAB = 'Attendance';
 
 // JSON API for the dashboard server. Set API_KEY under Project Settings > Script properties.
 function doGet(e) {
@@ -47,63 +48,63 @@ function getData() {
 
 function readSpreadsheet(ss, fileName, students, skipped) {
   const tz = ss.getSpreadsheetTimeZone();
-  // A batch tab has Name, Email and Centre headers plus at least one date column.
-  const tabs = [];
+  const found = findMainTab(ss, tz);
+  if (!found) {
+    skipped.push(fileName + ' (no tab named "' + MAIN_TAB + '" with attendance columns)');
+    return;
+  }
+  const values = found.values;
+  const headerRow = found.headerRow;
+
+  // Columns are found by header text, so their position can change.
+  const col = {};
+  const dateCols = [];
+  values[headerRow].forEach(function (h, i) {
+    const date = toIsoDate(h, tz);
+    if (date) { dateCols.push({ i: i, date: date }); return; }
+    const key = String(h).trim().toLowerCase();
+    if (key === 'name') col.name = i;
+    else if (key === 'email') col.email = i;
+    else if (key === 'contact') col.contact = i;
+    else if (key === 'centre' || key === 'center') col.centre = i;
+    else if (key.indexOf('active') === 0) col.status = i;
+  });
+
+  values.slice(headerRow + 1).forEach(function (row) {
+    const name = String(row[col.name]).trim();
+    if (!name) return;
+
+    const marks = {};
+    dateCols.forEach(function (d) {
+      // Anything other than a tick, including a blank cell, counts as absent.
+      marks[d.date] = String(row[d.i]).toUpperCase() === 'TRUE' ? 1 : 0;
+    });
+
+    students.push({
+      batch: fileName,
+      name: name,
+      email: String(row[col.email] || '').trim().toLowerCase(),
+      contact: String(col.contact === undefined ? '' : row[col.contact]).trim(),
+      centre: String(row[col.centre]).trim() || 'Not set',
+      active: col.status !== undefined &&
+              String(row[col.status]).trim().toLowerCase() === 'active',
+      marks: marks
+    });
+  });
+}
+
+// The tab named MAIN_TAB, or the only tab in the file that looks like attendance.
+function findMainTab(ss, tz) {
+  const usable = [];
   ss.getSheets().forEach(function (sheet) {
-    if (EXCLUDE_TABS.indexOf(sheet.getName()) !== -1) return;
     const values = sheet.getDataRange().getValues();
     const headerRow = findHeaderRow(values);
     if (headerRow !== -1 && values[headerRow].some(function (h) { return toIsoDate(h, tz); })) {
-      tabs.push({ name: sheet.getName(), values: values, headerRow: headerRow });
+      usable.push({ name: sheet.getName().trim().toLowerCase(), values: values, headerRow: headerRow });
     }
   });
-  if (!tabs.length) skipped.push(fileName);
-
-  tabs.forEach(function (t) {
-    // The file name is the batch name; the tab name is added if a file has several.
-    const batch = tabs.length > 1 ? fileName + ' - ' + t.name : fileName;
-    const values = t.values;
-    const headerRow = t.headerRow;
-
-    // Columns are found by header text, so their position can change.
-    const col = {};
-    const dateCols = [];
-    values[headerRow].forEach(function (h, i) {
-      const date = toIsoDate(h, tz);
-      if (date) { dateCols.push({ i: i, date: date }); return; }
-      const key = String(h).trim().toLowerCase();
-      if (key === 'name') col.name = i;
-      else if (key === 'email') col.email = i;
-      else if (key === 'contact') col.contact = i;
-      else if (key === 'centre' || key === 'center') col.centre = i;
-      else if (key.indexOf('active') === 0) col.status = i;
-    });
-
-    values.slice(headerRow + 1).forEach(function (row) {
-      const name = String(row[col.name]).trim();
-      if (!name) return;
-
-      const marks = {};
-      dateCols.forEach(function (d) {
-        const v = String(row[d.i]).toUpperCase();
-        // A cell without a checkbox is not counted for that student.
-        if (v === 'TRUE') marks[d.date] = 1;
-        else if (v === 'FALSE') marks[d.date] = 0;
-      });
-
-      students.push({
-        batch: batch,
-        name: name,
-        email: String(row[col.email] || '').trim().toLowerCase(),
-        contact: String(col.contact === undefined ? '' : row[col.contact]).trim(),
-        centre: String(row[col.centre]).trim() || 'Not set',
-        active: col.status !== undefined &&
-                String(row[col.status]).trim().toLowerCase() === 'active',
-        marks: marks
-      });
-    });
-  });
-
+  const named = usable.filter(function (t) { return t.name === MAIN_TAB.toLowerCase(); });
+  return named[0] || (usable.length === 1 ? usable[0] : null);
 }
 
 function findHeaderRow(values) {
