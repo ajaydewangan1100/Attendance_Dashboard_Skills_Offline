@@ -56,6 +56,7 @@ Never commit `.env` or sheet links to this repository.
 
 - A class counts once per batch and date, across all centres, if at least one student of the batch is ticked.
 - Every other cell, including a blank one, counts as absent, also for late joiners.
+- A student is inactive only if the status says so. A blank or unusual status counts as active.
 - Only the tab named `Attendance` is read from each file (or the only attendance tab, if there is just one).
 
 ## Tests

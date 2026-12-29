@@ -47,7 +47,16 @@ test('reports where rows went', () => {
   ];
   const [check] = read([tab('Attendance', rows), tab('Pune', main)]).checks;
   assert.deepStrictEqual([check.rows, check.read, check.active, check.otherStatus], [3, 2, 1, 1]);
+  assert.deepStrictEqual(check.otherValues, { '(blank)': 1 });
+  assert.strictEqual(check.statusColumn, 'E: Active/inactive');
   assert.deepStrictEqual(check.noNameRows, [3]);
   assert.deepStrictEqual(check.unreadDates, ['20/12/2026']);
   assert.deepStrictEqual(check.otherTabs, ['Pune']);
+});
+
+test('treats a student as inactive only when marked so', () => {
+  const rows = [head, ...['Active', '', 'Enrolled', 'Inactive', ' INATCIVE ', 'In-active'].map((status, i) =>
+    ['S' + i, '', '', 'Indore', status, true, true])];
+  const { students } = read([tab('Attendance', rows)]);
+  assert.deepStrictEqual(students.map((s) => s.active), [true, true, true, false, false, false]);
 });

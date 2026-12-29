@@ -68,12 +68,16 @@ function readSpreadsheet(ss, fileName, students, skipped, checks) {
     else if (key === 'email') col.email = i;
     else if (key === 'contact') col.contact = i;
     else if (key === 'centre' || key === 'center') col.centre = i;
-    else if (key.indexOf('active') === 0) col.status = i;
+    // The "Active/Inactive" header wins over any other header starting with "Active".
+    else if (key.indexOf('active') === 0 && (col.status === undefined || key.indexOf('/') !== -1)) col.status = i;
   });
 
   // Counts that explain any difference between the sheet and the dashboard.
   const check = {
     batch: fileName, tab: found.title, otherTabs: found.others, dateColumns: dateCols.length,
+    statusColumn: col.status === undefined ? 'Not found' :
+      columnLetter(col.status) + ': ' + String(values[headerRow][col.status]).trim(),
+    otherValues: {},
     // Headers that look like dates but are not in the 27-Dec-2026 form.
     unreadDates: values[headerRow].filter(function (h) {
       return !toIsoDate(h, tz) && /^\s*\d{1,2}\s*[-\/. ]\s*(\d{1,2}|[A-Za-z]{3,})/.test(String(h));
@@ -91,10 +95,17 @@ function readSpreadsheet(ss, fileName, students, skipped, checks) {
     check.rows++;
     if (!name) { check.noNameRows.push(headerRow + r + 2); return; }
     check.read++;
-    const status = col.status === undefined ? '' : String(row[col.status]).trim().toLowerCase();
+    const rawStatus = col.status === undefined ? '' : String(row[col.status]).trim();
+    const status = rawStatus.toLowerCase().replace(/[^a-z]/g, '');
+    // Only a status that says inactive (including typos like "Inatcive") is inactive.
+    const isActive = !/^(in|not)/.test(status);
     if (status === 'active') check.active++;
-    else if (status === 'inactive') check.inactive++;
-    else check.otherStatus++;
+    else if (!isActive) check.inactive++;
+    else {
+      check.otherStatus++;
+      const label = rawStatus || '(blank)';
+      check.otherValues[label] = (check.otherValues[label] || 0) + 1;
+    }
 
     const marks = {};
     dateCols.forEach(function (d) {
@@ -108,8 +119,7 @@ function readSpreadsheet(ss, fileName, students, skipped, checks) {
       email: String(row[col.email] || '').trim().toLowerCase(),
       contact: String(col.contact === undefined ? '' : row[col.contact]).trim(),
       centre: String(row[col.centre]).trim() || 'Not set',
-      active: col.status !== undefined &&
-              String(row[col.status]).trim().toLowerCase() === 'active',
+      active: isActive,
       marks: marks
     });
   });
@@ -131,6 +141,11 @@ function findMainTab(ss, tz) {
     main.others = usable.filter(function (t) { return t !== main; }).map(function (t) { return t.title; });
   }
   return main;
+}
+
+// 0 -> A, 26 -> AA
+function columnLetter(i) {
+  return (i >= 26 ? columnLetter(Math.floor(i / 26) - 1) : '') + String.fromCharCode(65 + (i % 26));
 }
 
 function findHeaderRow(values) {

@@ -197,10 +197,12 @@ function count(o) { return Object.keys(o).length; }
 function build(list) {
   var head, rows;
   if (tab === 'Data check') {
-    head = ['Batch', 'Tab read', 'Rows in sheet', 'Read', 'Active', 'Inactive', 'Status blank or other',
+    head = ['Batch', 'Tab read', 'Rows in sheet', 'Read', 'Marked Active', 'Marked Inactive', 'Blank or other (counted as active)', 'Status column read', 'Other status values',
             'Rows without a name', 'Date columns', 'Date headers not read', 'Other attendance tabs (ignored)'];
     rows = (data.checks || []).map(function (c) {
+      var others = Object.keys(c.otherValues || {}).map(function (v) { return v + ' (' + c.otherValues[v] + ')'; });
       return [c.batch, c.tab, c.rows, c.read, c.active, c.inactive, c.otherStatus,
+              c.statusColumn || '-', others.join(', ') || 'None',
               c.noNameRows.length ? 'Row ' + c.noNameRows.join(', ') : 'None', c.dateColumns,
               c.unreadDates.join(', ') || 'None', c.otherTabs.join(', ') || 'None'];
     });
