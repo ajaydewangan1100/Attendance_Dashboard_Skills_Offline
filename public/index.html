@@ -54,6 +54,13 @@
   body.reporting .cards,body.reporting .wrap,body.reporting .legend,body.reporting .only-list{display:none}
   body.reporting #report{display:block}
   body.reporting #tabs{margin-top:16px}
+  #loader{text-align:center;padding:24px 0;color:var(--muted);font-weight:600}
+  .loading-line{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:16px}
+  .spinner{width:20px;height:20px;border:3px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  #loader img{max-width:min(320px,100%);border-radius:10px}
+  body.loading .cards,body.loading .wrap,body.loading .legend,body.loading #tabs{display:none}
+  body:not(.loading) #loader{display:none}
   .legend{display:flex;flex-wrap:wrap;gap:16px;font-size:12px;color:var(--muted);margin-top:10px}
   .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
   #msg{font-size:13px;color:#7a4b00;background:#fff4d6;border-radius:8px;padding:8px 12px;margin-bottom:12px}
@@ -67,7 +74,7 @@
   }
 </style>
 </head>
-<body>
+<body class="loading">
 <header><div class="inner">
   <div><h1>Attendance Dashboard</h1><div id="asof"></div></div>
   <div class="actions"><button id="refresh">Refresh</button><button id="csv">Download CSV</button></div>
@@ -83,7 +90,11 @@
   <label class="only-list">Follow up below %<input type="number" id="limit" value="60" min="0" max="100"></label>
 </div>
 <div class="cards" id="cards"></div>
-<div id="msg">Loading...</div>
+<div id="loader" role="status">
+  <div class="loading-line"><span class="spinner" aria-hidden="true"></span>Loading...</div>
+  <img src="/loading.gif" alt="" onerror="this.remove()">
+</div>
+<div id="msg"></div>
 <nav id="tabs"></nav>
 <div class="wrap"><table id="table"></table></div>
 <div id="report"></div>
@@ -126,11 +137,12 @@ function load() {
       });
     })
     .then(start)
-    .catch(function (e) { $('msg').textContent = 'Could not update: ' + e.message; })
+    .catch(function (e) { document.body.classList.remove('loading'); $('msg').textContent = 'Could not update: ' + e.message; })
     .then(function () { loading = false; });
 }
 
 function start(d) {
+  document.body.classList.remove('loading');
   data = d;
   held = {};
   // Centres attend the same class together, so a class counts once per batch and date,

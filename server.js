@@ -20,6 +20,11 @@ function send(req, res, status, type, body) {
 const server = http.createServer(async (req, res) => {
   const route = req.url.split('?')[0];
   if (route === '/') return send(req, res, 200, 'text/html; charset=utf-8', page);
+  // Loading animation: shown only if public/loading.gif exists.
+  if (route === '/loading.gif') {
+    return fs.readFile(path.join(__dirname, 'public', 'loading.gif'), (err, gif) =>
+      err ? send(req, res, 404, 'text/plain', 'Not found') : send(req, res, 200, 'image/gif', gif));
+  }
   if (route === '/api/data') {
     try {
       return send(req, res, 200, 'application/json', JSON.stringify(await getData()));
