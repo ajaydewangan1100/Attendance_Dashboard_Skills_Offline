@@ -13,11 +13,17 @@ function createSource(env, fetchImpl = fetch, now = Date.now) {
     const url = new URL(env.APPS_SCRIPT_URL);
     url.searchParams.set('key', env.API_KEY || '');
     const res = await fetchImpl(url, { signal: AbortSignal.timeout(120000) });
+    const text = await res.text();
     let body;
     try {
-      body = await res.json();
+      body = JSON.parse(text);
     } catch {
-      throw new Error('Apps Script did not return data. Check the URL and that access is "Anyone".');
+      const title = (text.match(/<title>([^<]*)<\/title>/i) || [])[1] || 'no title';
+      const error = (text.match(/Script function not found[^<]*|(?:TypeError|ReferenceError|Exception|SyntaxError):[^<]*/) || [])[0];
+      throw new Error(
+        `Apps Script sent a web page, not data (HTTP ${res.status}, page title "${title}"${error ? ', ' + error : ''}). ` +
+          'Check that the URL ends in /exec, access is "Anyone", and the latest Code.gs is deployed as a new version.'
+      );
     }
     if (body.error) throw new Error(body.error);
     return body;

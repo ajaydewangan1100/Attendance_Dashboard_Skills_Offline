@@ -4,7 +4,7 @@ const { createSource } = require('../lib');
 
 const payload = { students: [{ batch: 'B', name: 'A', email: 'a@x.com', contact: '1', centre: 'C', active: true, marks: {} }], skipped: [] };
 const env = { APPS_SCRIPT_URL: 'https://example.com/exec', API_KEY: 'k' };
-const ok = async () => ({ json: async () => payload });
+const ok = async () => ({ text: async () => JSON.stringify(payload) });
 
 test('hides contacts unless enabled', async () => {
   const hidden = await createSource(env, ok)();
@@ -31,6 +31,11 @@ test('keeps old data when a later read fails', async () => {
 });
 
 test('reports an Apps Script error', async () => {
-  const get = createSource(env, async () => ({ json: async () => ({ error: 'Wrong or missing API key' }) }));
+  const get = createSource(env, async () => ({ text: async () => JSON.stringify({ error: 'Wrong or missing API key' }) }));
   await assert.rejects(get(), /API key/);
+});
+
+test('describes a web page sent instead of data', async () => {
+  const get = createSource(env, async () => ({ status: 200, text: async () => '<title>Sign in</title>' }));
+  await assert.rejects(get(), /HTTP 200, page title "Sign in"/);
 });
