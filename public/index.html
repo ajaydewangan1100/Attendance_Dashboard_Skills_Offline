@@ -20,6 +20,8 @@
   table{width:100%;border-collapse:collapse;font-size:13px}
   th,td{padding:8px 10px;border-bottom:1px solid #e4e7eb;text-align:left;white-space:nowrap}
   th{position:sticky;top:0;background:#fde9c3;cursor:pointer}
+  .arrow{font-size:10px;opacity:.35}
+  .arrow.on{opacity:1}
   .meter{display:inline-block;width:80px;height:8px;background:#e4e7eb;border-radius:4px;margin-right:6px}
   .meter i{display:block;height:8px;border-radius:4px}
   #asof{font-size:12px;color:#616e7c;margin-bottom:8px}
@@ -55,7 +57,7 @@ function esc(v) {
     return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c];
   });
 }
-function key(s, d) { return JSON.stringify([s.batch, s.centre, d]); }
+function key(s, d) { return JSON.stringify([s.batch, d]); }
 
 var loading = false;
 function load() {
@@ -76,7 +78,8 @@ function load() {
 function start(d) {
   data = d;
   held = {};
-  // A class counts as held if at least one student of that batch and centre is ticked.
+  // Centres attend the same class together, so a class counts once per batch and date,
+  // and is held if at least one student of that batch is ticked.
   data.students.forEach(function (s) {
     for (var date in s.marks) if (s.marks[date]) held[key(s, date)] = true;
   });
@@ -173,7 +176,7 @@ function build(list) {
   var col = sortCol === null ? (byDate ? 0 : head.length - 1) : sortCol;
   var dir = sortCol === null ? (byDate ? -1 : 1) : sortDir;
   rows.sort(function (a, b) { return (a[col] > b[col] ? 1 : a[col] < b[col] ? -1 : 0) * dir; });
-  return {head: head, rows: rows};
+  return {head: head, rows: rows, col: col, dir: dir};
 }
 
 function render() {
@@ -187,7 +190,8 @@ function render() {
   $('msg').textContent = data.skipped.length ? 'Skipped (could not read, or no batch columns): ' + data.skipped.join(', ') : '';
   $('tabs').innerHTML = TABS.map(function (t) { return '<button data-t="' + t + '" class="' + (t === tab ? 'on' : '') + '">' + t + '</button>'; }).join('');
   var last = view.head.length - 1;
-  $('table').innerHTML = '<tr>' + view.head.map(function (h, i) { return '<th data-c="' + i + '">' + h + '</th>'; }).join('') + '</tr>' +
+  $('table').innerHTML = '<tr>' + view.head.map(function (h, i) { var arrow = i === view.col ? (view.dir === 1 ? '\u25B2' : '\u25BC') : '\u2195';
+    return '<th data-c="' + i + '" title="Click to sort">' + h + ' <span class="arrow' + (i === view.col ? ' on' : '') + '">' + arrow + '</span></th>'; }).join('') + '</tr>' +
     (view.rows.length ? view.rows.map(function (r) {
       return '<tr>' + r.map(function (v, i) {
         if (i !== last) return '<td>' + esc(v) + '</td>';
@@ -207,15 +211,17 @@ function toCsv() {
   }).join('\n');
 }
 
-$('tabs').onclick = function (e) { var t = e.target.getAttribute('data-t'); if (t) { tab = t; sortCol = null; render(); } };
+$('tabs').onclick = function (e) { var t = e.target.getAttribute('data-t'); if (t) { tab = t; sortCol = null; $('q').value = ''; render(); } };
 $('table').onclick = function (e) {
-  var c = e.target.getAttribute('data-c');
-  if (c === null) return;
-  sortDir = sortCol === Number(c) ? -sortDir : 1;
+  var th = e.target.closest('th');
+  if (!th) return;
+  var c = th.getAttribute('data-c');
+  sortDir = view.col === Number(c) ? -view.dir : 1;
   sortCol = Number(c);
   render();
 };
-['batch', 'centre', 'status', 'from', 'to', 'limit'].forEach(function (id) { $(id).onchange = render; });
+['batch', 'centre', 'status'].forEach(function (id) { $(id).onchange = function () { $('q').value = ''; render(); }; });
+['from', 'to', 'limit'].forEach(function (id) { $(id).onchange = render; });
 $('q').oninput = render;
 $('refresh').onclick = load;
 $('csv').onclick = function () {

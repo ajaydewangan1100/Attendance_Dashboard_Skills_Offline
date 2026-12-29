@@ -44,7 +44,7 @@ Never commit `.env` or sheet links to this repository.
 
 ## How attendance is counted
 
-- A class counts for a batch and centre only if at least one student there is ticked.
+- A class counts once per batch and date, across all centres, if at least one student of the batch is ticked.
 - Every other cell, including a blank one, counts as absent, also for late joiners.
 - Only the tab named `Attendance` is read from each file (or the only attendance tab, if there is just one).
 
