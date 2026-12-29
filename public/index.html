@@ -89,6 +89,13 @@ var TABS = ['Weekly', 'Monthly', 'Batch', 'Centre', 'Student', 'Follow-up'];
 var tab = 'Weekly', data = null, held = {}, view = {head: [], rows: []}, sortCol = null, sortDir = 1;
 var $ = function (id) { return document.getElementById(id); };
 
+// Sorts text ignoring capital and small letters, and numbers by value.
+var collator = new Intl.Collator('en', {sensitivity: 'base', numeric: true});
+function compare(a, b) {
+  if (typeof a === 'number' && typeof b === 'number') return a - b;
+  return collator.compare(String(a).trim(), String(b).trim());
+}
+
 function esc(v) {
   return String(v).replace(/[&<>"]/g, function (c) {
     return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c];
@@ -129,7 +136,7 @@ function start(d) {
 
 function fill(id, values) {
   var old = $(id).value;
-  var list = values.filter(function (v, i) { return values.indexOf(v) === i; }).sort();
+  var list = values.filter(function (v, i) { return values.indexOf(v) === i; }).sort(compare);
   $(id).innerHTML = '<option value="">All</option>' + list.map(function (v) {
     return '<option value="' + esc(v) + '">' + esc(v) + '</option>';
   }).join('');
@@ -212,7 +219,7 @@ function build(list) {
   var byDate = tab === 'Weekly' || tab === 'Monthly';
   var col = sortCol === null ? (byDate ? 0 : head.length - 1) : sortCol;
   var dir = sortCol === null ? (byDate ? -1 : 1) : sortDir;
-  rows.sort(function (a, b) { return (a[col] > b[col] ? 1 : a[col] < b[col] ? -1 : 0) * dir; });
+  rows.sort(function (a, b) { return compare(a[col], b[col]) * dir; });
   return {head: head, rows: rows, col: col, dir: dir};
 }
 
